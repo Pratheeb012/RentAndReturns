@@ -1,7 +1,7 @@
-import { resetUsersSeed } from './usersStore';
-import { resetProductsSeed } from './productsStore';
-import { resetRequestsSeed } from './requestsStore';
-import { resetNotificationsSeed } from './notificationsStore';
+import { resetUsersSeed } from './usersStore.js';
+import { resetProductsSeed } from './productsStore.js';
+import { resetRequestsSeed } from './requestsStore.js';
+import { resetNotificationsSeed } from './notificationsStore.js';
 
 /**
  * Explicitly resets all marketplace demonstration data back to initial seeds.

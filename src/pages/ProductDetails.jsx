@@ -21,6 +21,8 @@ import {
   getAcceptedRequestsForProduct,
   validateRentalDatesAndAvailability,
 } from '../lib/requestsStore';
+import { useResolvedImages } from '../hooks/useResolvedImages';
+import { FALLBACK_PRODUCT_IMAGE } from '../lib/imageStore';
 
 export default function ProductDetails() {
   const { id } = useParams();
@@ -64,10 +66,8 @@ export default function ProductDetails() {
   }
 
   const lender = getUserById(product.lenderId);
-  const images =
-    product.images && product.images.length > 0
-      ? product.images
-      : ['/images/blog-prepare-product.jpg'];
+  const resolvedImages = useResolvedImages(product.images);
+  const images = resolvedImages.length > 0 ? resolvedImages : [FALLBACK_PRODUCT_IMAGE];
   const acceptedBookings = getAcceptedRequestsForProduct(product.id);
   const quote = calculateRentalQuote(startDate, endDate, product.price, product.pricingUnit);
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -416,10 +416,22 @@ export default function ProductDetails() {
                     <ClipboardCheck size={14} />
                     Review Request Summary
                   </div>
-                  <div className="space-y-2 rounded-2xl bg-white p-4 text-sm">
-                    <p>
-                      <strong>Product:</strong> {product.name}
-                    </p>
+                  <div className="space-y-3 rounded-2xl bg-white p-4 text-sm">
+                    <div className="flex items-center gap-3 border-b border-[#F4ECE0] pb-3">
+                      <img
+                        src={images[0]}
+                        alt={product.name}
+                        className="h-14 w-16 shrink-0 rounded-xl object-cover"
+                      />
+                      <div>
+                        <p className="font-display text-sm font-extrabold text-[#292929]">
+                          {product.name}
+                        </p>
+                        <p className="text-xs text-[#5E5851]">
+                          ₹{product.price} / {product.pricingUnit}
+                        </p>
+                      </div>
+                    </div>
                     <p>
                       <strong>Dates:</strong> {startDate} to {endDate}
                     </p>

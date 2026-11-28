@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Bell,
@@ -7,7 +7,6 @@ import {
   Edit3,
   Eye,
   History,
-  ImagePlus,
   LayoutDashboard,
   Package,
   PackageCheck,
@@ -20,7 +19,10 @@ import {
 import PortalShell from '../components/PortalShell';
 import PortalNotifications from '../components/PortalNotifications';
 import PortalProfile from '../components/PortalProfile';
+import ProductImage from '../components/ProductImage';
+import ProductImageUploader from '../components/ProductImageUploader';
 import { useAuth } from '../context/AuthContext';
+import { saveImageBlob } from '../lib/imageStore';
 import {
   APPROVED_CATEGORIES,
   PRICING_UNITS,
@@ -52,13 +54,14 @@ const LENDER_NAV = [
   { to: '/lender/profile', label: 'Profile', icon: User },
 ];
 
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+function buildInitialImageItems(existingProduct) {
+  return (existingProduct?.images || []).map((ref, idx) => ({
+    id: `existing-${idx}-${ref}`,
+    existingRef: ref,
+    name: `Existing photo ${idx + 1}`,
+    size: 0,
+    lastModified: 0,
+  }));
 }
 
 function ProductFormView({ existingProduct = null, lenderId, onSaved }) {
@@ -78,37 +81,25 @@ function ProductFormView({ existingProduct = null, lenderId, onSaved }) {
   const [listingStatus, setListingStatus] = useState(
     existingProduct?.listingStatus || 'Published'
   );
-  const [images, setImages] = useState(existingProduct?.images || []);
+  const [imageItems, setImageItems] = useState(() => buildInitialImageItems(existingProduct));
+  const [imageError, setImageError] = useState('');
   const [error, setError] = useState('');
-  const fileRef = useRef(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  async function handleImageUpload(event) {
-    const files = Array.from(event.target.files || []);
-    event.target.value = '';
-    if (files.length === 0) return;
+  const imageItemsRef = useRef(imageItems);
+  imageItemsRef.current = imageItems;
 
-    const next = [...images];
-    for (const file of files) {
-      if (next.length >= 5) {
-        setError('Maximum 5 product images allowed.');
-        break;
-      }
-      if (!file.type.startsWith('image/')) {
-        setError(`"${file.name}" is not a valid image file.`);
-        continue;
-      }
-      if (file.size > 2 * 1024 * 1024) {
-        setError(`"${file.name}" exceeds 2 MB for browser localStorage preview.`);
-        continue;
-      }
-      const dataUrl = await fileToDataUrl(file);
-      next.push(dataUrl);
-    }
-    setImages(next);
-  }
+  useEffect(() => {
+    return () => {
+      imageItemsRef.current.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+    };
+  }, []);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    if (isSaving) return;
     setError('');
 
     if (!name.trim()) return setError('Product name is required.');
@@ -121,29 +112,59 @@ function ProductFormView({ existingProduct = null, lenderId, onSaved }) {
     if (!availableFrom || !availableUntil || availableUntil < availableFrom) {
       return setError('Valid availability start and end dates are required.');
     }
-
-    const payload = {
-      name,
-      category,
-      description,
-      brand,
-      model,
-      condition,
-      price,
-      pricingUnit,
-      location,
-      availableFrom,
-      availableUntil,
-      listingStatus,
-      images,
-    };
-
-    if (existingProduct) {
-      updateProduct(existingProduct.id, lenderId, payload);
-    } else {
-      createProduct(lenderId, payload);
+    if (imageItems.length === 0) {
+      setImageError('Please upload at least 1 product image before publishing.');
+      return setError('At least 1 product image is required.');
     }
-    onSaved();
+    if (imageItems.length > 5) {
+      setImageError('Maximum 5 product images allowed.');
+      return setError('Maximum 5 product images allowed.');
+    }
+
+    setIsSaving(true);
+    try {
+      const persistedImageRefs = [];
+      for (const item of imageItems) {
+        if (item.existingRef) {
+          persistedImageRefs.push(item.existingRef);
+        } else if (item.file) {
+          const ref = await saveImageBlob(item.file);
+          persistedImageRefs.push(ref);
+        }
+      }
+
+      const payload = {
+        name,
+        category,
+        description,
+        brand,
+        model,
+        condition,
+        price,
+        pricingUnit,
+        location,
+        availableFrom,
+        availableUntil,
+        listingStatus,
+        images: persistedImageRefs,
+      };
+
+      if (existingProduct) {
+        updateProduct(existingProduct.id, lenderId, payload);
+      } else {
+        createProduct(lenderId, payload);
+      }
+
+      imageItems.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+
+      onSaved();
+    } catch (err) {
+      setError(err?.message || 'Failed to save product images. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -309,48 +330,15 @@ function ProductFormView({ existingProduct = null, lenderId, onSaved }) {
         </label>
 
         <div className="sm:col-span-2">
-          <span className="block text-xs font-extrabold text-[#292929] uppercase">
-            Product Images (up to 5)
-          </span>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleImageUpload}
-              className="sr-only"
-            />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-full bg-[#FFE45C] px-4 py-2 text-xs font-bold text-[#292929]"
-            >
-              <ImagePlus size={15} />
-              Upload Photos
-            </button>
-            <span className="text-xs text-[#6C665F]">
-              {images.length} / 5 images (if none uploaded, a default placeholder image is used)
-            </span>
-          </div>
-
-          {images.length > 0 && (
-            <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-5">
-              {images.map((src, i) => (
-                <div key={i} className="relative overflow-hidden rounded-xl border border-[#E2D6C3]">
-                  <img src={src} alt={`Product ${i + 1}`} className="aspect-square w-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
-                    aria-label="Remove image"
-                    className="absolute top-1 right-1 rounded-full bg-[#292929]/80 p-1 text-white hover:bg-[#E84848]"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+          <ProductImageUploader
+            items={imageItems}
+            onChange={(next) => {
+              setImageItems(next);
+              if (error) setError('');
+            }}
+            error={imageError}
+            onError={setImageError}
+          />
         </div>
       </div>
 
@@ -363,9 +351,10 @@ function ProductFormView({ existingProduct = null, lenderId, onSaved }) {
       <div className="flex gap-3">
         <button
           type="submit"
-          className="rounded-full bg-[#E84848] px-7 py-3 text-sm font-bold text-white hover:bg-[#d43c3c]"
+          disabled={isSaving}
+          className="rounded-full bg-[#E84848] px-7 py-3 text-sm font-bold text-white hover:bg-[#d43c3c] disabled:opacity-60"
         >
-          {existingProduct ? 'Save Changes' : 'Publish Product'}
+          {isSaving ? 'Saving...' : existingProduct ? 'Save Changes' : 'Publish Product'}
         </button>
         <Link
           to="/lender/listings"
@@ -564,8 +553,8 @@ export default function LenderPortal({ view = 'dashboard' }) {
                   className="flex flex-col justify-between rounded-2xl border border-[#EFE4D4] bg-white p-5 shadow-xs"
                 >
                   <div className="flex gap-4">
-                    <img
-                      src={product.images?.[0] || '/images/blog-prepare-product.jpg'}
+                    <ProductImage
+                      srcRef={product.images?.[0]}
                       alt={product.name}
                       className="h-20 w-24 shrink-0 rounded-xl object-cover"
                     />

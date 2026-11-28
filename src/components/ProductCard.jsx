@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, MapPin, User } from 'lucide-react';
 import { getUserById } from '../lib/usersStore';
+import ProductImage from './ProductImage';
 
 /**
  * Marketplace product card showing image, category, price/unit,
@@ -8,13 +9,12 @@ import { getUserById } from '../lib/usersStore';
  */
 export default function ProductCard({ product }) {
   const lender = getUserById(product.lenderId);
-  const coverImage = product.images?.[0] || '/images/blog-prepare-product.jpg';
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#EFE4D4] bg-white shadow-xs transition duration-200 hover:-translate-y-1 hover:border-[#292929]/30 hover:shadow-md">
       <Link to={`/products/${product.id}`} className="block aspect-16/10 overflow-hidden bg-[#FFF5E8]">
-        <img
-          src={coverImage}
+        <ProductImage
+          srcRef={product.images?.[0]}
           alt={product.name}
           className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
         />

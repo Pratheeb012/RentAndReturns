@@ -1,4 +1,4 @@
-import { createId, safeReadStorage, safeWriteStorage } from './marketplaceConstants';
+import { createId, safeReadStorage, safeWriteStorage } from './marketplaceConstants.js';
 
 const NOTIFICATIONS_KEY = 'rr_marketplace_notifications';
 

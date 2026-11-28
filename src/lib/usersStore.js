@@ -1,4 +1,4 @@
-import { createId, safeReadStorage, safeWriteStorage } from './marketplaceConstants';
+import { createId, safeReadStorage, safeWriteStorage } from './marketplaceConstants.js';
 
 const USERS_KEY = 'rr_marketplace_users';
 const SESSION_KEY = 'rr_marketplace_session';

@@ -1,4 +1,5 @@
-import { createId, safeReadStorage, safeWriteStorage } from './marketplaceConstants';
+import { createId, safeReadStorage, safeWriteStorage } from './marketplaceConstants.js';
+import { deleteOrphanedProductImages, FALLBACK_PRODUCT_IMAGE } from './imageStore.js';
 
 const PRODUCTS_KEY = 'rr_marketplace_products';
 
@@ -142,7 +143,7 @@ export function createProduct(lenderId, payload) {
     price: Number(payload.price),
     pricingUnit: payload.pricingUnit,
     location: payload.location.trim(),
-    images: payload.images && payload.images.length > 0 ? payload.images : ['/images/blog-prepare-product.jpg'],
+    images: payload.images && payload.images.length > 0 ? payload.images : [FALLBACK_PRODUCT_IMAGE],
     availableFrom: payload.availableFrom,
     availableUntil: payload.availableUntil,
     listingStatus: payload.listingStatus || 'Published',
@@ -158,8 +159,10 @@ export function createProduct(lenderId, payload) {
 export function updateProduct(productId, lenderId, updates) {
   const products = getProducts();
   let updated = null;
+  let previousImages = [];
   const next = products.map((p) => {
     if (p.id === productId && (!lenderId || p.lenderId === lenderId)) {
+      previousImages = p.images || [];
       updated = {
         ...p,
         ...updates,
@@ -171,6 +174,9 @@ export function updateProduct(productId, lenderId, updates) {
   });
   if (updated) {
     safeWriteStorage(PRODUCTS_KEY, next);
+    if (updates.images) {
+      deleteOrphanedProductImages(previousImages, next);
+    }
   }
   return updated;
 }
@@ -181,10 +187,16 @@ export function updateProductStatus(productId, listingStatus) {
 
 export function deleteProduct(productId, lenderId = null) {
   const products = getProducts();
+  const target = products.find(
+    (p) => p.id === productId && (!lenderId || p.lenderId === lenderId)
+  );
   const next = products.filter(
     (p) => !(p.id === productId && (!lenderId || p.lenderId === lenderId))
   );
   safeWriteStorage(PRODUCTS_KEY, next);
+  if (target?.images?.length) {
+    deleteOrphanedProductImages(target.images, next);
+  }
   return next.length !== products.length;
 }
 

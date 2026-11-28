@@ -1,6 +1,6 @@
-import { createId, safeReadStorage, safeWriteStorage } from './marketplaceConstants';
-import { getProductById } from './productsStore';
-import { createNotification } from './notificationsStore';
+import { createId, safeReadStorage, safeWriteStorage } from './marketplaceConstants.js';
+import { getProductById } from './productsStore.js';
+import { createNotification } from './notificationsStore.js';
 
 const REQUESTS_KEY = 'rr_marketplace_requests';
 
